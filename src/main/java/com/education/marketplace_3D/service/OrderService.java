@@ -5,7 +5,6 @@ import com.education.marketplace_3D.dto.OrderResponseDto;
 import com.education.marketplace_3D.dto.UserSummaryDto;
 import com.education.marketplace_3D.entities.Order;
 import com.education.marketplace_3D.entities.User;
-import com.education.marketplace_3D.enums.AuditAction;
 import com.education.marketplace_3D.enums.OrderStatus;
 import com.education.marketplace_3D.repository.OrderRepository;
 import com.education.marketplace_3D.repository.UserRepository;
@@ -22,7 +21,10 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-import static com.education.marketplace_3D.repository.specification.OrderSpecifications.*;
+import static com.education.marketplace_3D.repository.specification.OrderSpecifications.hasCustomerEmail;
+import static com.education.marketplace_3D.repository.specification.OrderSpecifications.hasStatus;
+import static com.education.marketplace_3D.repository.specification.OrderSpecifications.isAvailableExecution;
+import static com.education.marketplace_3D.repository.specification.OrderSpecifications.priceGreaterThanOrEqualTo;
 
 @Service
 @RequiredArgsConstructor
@@ -30,7 +32,6 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
     private final TransactionService transactionService;
-    private final AuditService auditService;
 
     @Transactional
     public UUID createOrder (OrderCreateDto dto, String customerEmail){
@@ -57,23 +58,6 @@ public class OrderService {
                 .map(this::toDto);
     }
 
-//    @Transactional
-//    public void takeOrder(UUID orderId, String executorEmail){
-//        Order takenOrder = orderRepository.findById(orderId).orElseThrow(()-> new EntityNotFoundException("Not Found order"));
-//        if(takenOrder.getStatus() != OrderStatus.CREATED) {
-//            throw new IllegalStateException("Order is in progress or closed already");
-//        }
-//        User executor = userRepository.findByEmail(executorEmail).orElseThrow(()->new EntityNotFoundException("User not found"));
-//        if(takenOrder.getCustomer().getId().equals(executor.getId())){
-//            throw new IllegalArgumentException("You cannot take your own Order");
-//        }
-//        if(takenOrder.getExecutor() != null){
-//            throw new IllegalArgumentException("Order already has executor");
-//        }
-//        takenOrder.setExecutor(executor);
-//        takenOrder.setStatus(OrderStatus.IN_PROGRESS);
-//    }
-
     @Transactional
     public OrderResponseDto completeOrder(UUID orderId, String userEmail){
         Order order = orderRepository.findById(orderId).orElseThrow(() -> new EntityNotFoundException("Order not found by ID"));
@@ -85,7 +69,6 @@ public class OrderService {
         }
         order.setStatus(OrderStatus.COMPLETED);
         order.setFinishedAt(LocalDateTime.now());
-        auditService.logAction(AuditAction.PAYMENT_FAILED, "test error", userEmail);
         transactionService.processPayment(order);
         return toDto(order);
     }
