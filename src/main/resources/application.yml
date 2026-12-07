@@ -22,3 +22,6 @@ aws:
     secret-key: ${AWS_SECRET_KEY:test-secret}
     bucket-name: 3d-models-bucket
     region: us-east-1
+
+jwt:
+  secret: ${JWT_SECRET}
