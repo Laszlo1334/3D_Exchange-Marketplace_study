@@ -31,3 +31,13 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Local notes ###
+CONTINUE.md
+
+### Secrets, logs and local run settings ###
+.env
+.env.*
+!.env.example
+*.log
+.run/
