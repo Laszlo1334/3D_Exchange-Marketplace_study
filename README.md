@@ -1,58 +1,83 @@
-# 3D Marketplace (MVP)
+# 3D Marketplace
 
-Цей проєкт — бекенд-ядро біржі для торгівлі 3D-візуалізаціями.  
-**Головна мета:** здобуття комерційних навичок розробки на Java/Spring Boot.
+Backend of a marketplace for 3D visualisation orders. A customer creates an order, an executor takes it, and the money is held until the customer completes the order.
 
-## 🛠 Технологічний стек
-* **Backend:** Java 21, Spring Boot 4.1.1 (Web, Data JPA, Validation, Security), Maven.
-* **Security:** JWT (JSON Web Token) Stateless Auth, JJWT, BCrypt.
-* **Database:** PostgreSQL, Flyway (Migration).
-* **API Documentation:** OpenAPI / Swagger 3 (springdoc-openapi 2.7.0).
-* **Testing:** JUnit 5, Mockito, Testcontainers.
+This is a learning project and it is not finished. See [Limitations](#limitations).
 
-## 🛤 Хронологія розробки (Roadmap)
+## Features
 
-### Етап 1. Базовий рівень (Дані)
-1. **Інфраструктура:** Піднято PostgreSQL через Docker Compose.
-2. **Міграції:** Налаштовано Flyway для версіонування схем БД (V1__init_schema.sql).
-3. **Сутності (Entities):** Створено базові класи `User`, `Wallet`.
+- Registration and login with BCrypt, JWT access tokens and rotating refresh tokens.
+- Orders: create, take, complete and cancel; a public feed of open orders; paged lists.
+- Internal wallet with escrow (hold, release, refund), using database transactions and optimistic locking.
+- Wallet top-up is **simulated**: there is no payment system behind it.
+- File upload to S3 storage (a local S3Mock), synchronous and asynchronous.
 
-### Етап 2. Реєстрація та валідація
-4. **DTO:** Створено об'єкти передачі даних (`UserRegistrationDto`, `UserLoginDto`) із правилами `jakarta.validation`.
-5. **Бізнес-логіка:** Написано `UserService` для збереження юзера та автоматичного створення його гаманця.
-6. **Обробка помилок:** Реалізовано `GlobalExceptionHandler` (`@RestControllerAdvice`) для перехоплення помилок валідації та конфліктів БД (наприклад, дублікат email) і перетворення їх у зрозумілий JSON.
+## Tech stack
 
-### Етап 3. Ядро безпеки (Spring Security & JWT)
-7. **Шифрування:** Підключено `BCryptPasswordEncoder` для хешування паролів.
-8. **Генерація токенів:** Створено `JwtService` для криптографічного підпису JWT (алгоритм HMAC-SHA) зі строком дії 24 години.
-9. **Інтеграція сутностей:** Клас `User` імплементував інтерфейс `UserDetails`, а `CustomUserDetailsService` навчив Spring шукати користувачів у нашій БД за email-ом через `orElseThrow`.
-10. **Фільтрація запитів:** Створено `JwtAuthenticationFilter` (`OncePerRequestFilter`), який перехоплює HTTP-запити, відрізає префікс "Bearer ", перевіряє підпис токена і кладе користувача у `SecurityContextHolder`.
-11. **Конфігурація (SecurityConfig):** Заборонено серверні сесії (`STATELESS`), відкрито публічні шляхи (`/auth/**`, `/v3/api-docs`), а фільтр JWT вбудовано в офіційний ланцюг Spring Security перед стандартними фільтрами.
-12. **Документація:** Подолано конфлікт версій Spring Boot 3 та Swagger, налаштовано публічний доступ до UI документації.
-13. **Refresh Tokens:** Впроваджено архітектуру довготривалої авторизації. Створено сутність `RefreshToken` (зв'язок 1-до-багатьох з `User`) та оновлено механізм логіну для видачі пари токенів (Access + Refresh) через `JwtAuthResponse`.
+Java 21, Spring Boot 4.1.1 (Web MVC, Data JPA, Validation, Security), PostgreSQL, Flyway, JJWT, AWS SDK for S3, springdoc-openapi, Maven, Docker Compose.
 
-### Етап 4. Бізнес-ядро (Замовлення)
-14. **Сутності:** Створено `Order` з використанням Enum (`OrderStatus`).
-15. **Проблема N+1:** Вирішено проблему N+1 запитів до БД. Налаштовано `FetchType.LAZY` для всіх зв'язків та застосовано оптимізацію через `@EntityGraph` (LEFT JOIN) і `JOIN FETCH` для вибірки агрегованих даних за один SQL-запит.
-16. **State Machine (Кінцевий автомат):** Реалізовано переходи станів замовлення (створення -> взяття в роботу -> завершення).
+## Running locally
 
-### Етап 5. Фінансове ядро (Транзакції)
-17. **Консистентність даних:** Створено `Transaction` як Immutable Audit Log (незмінний лог) руху коштів.
-18. **Race Conditions:** Застосовано Optimistic Locking (`@Version` у `Wallet`) для запобігання подвійному витрачанню коштів (Double-spending).
-19. **ACID:** Інтегровано транзакційні сервіси (Transaction Propagation) для гарантії принципу "або все, або нічого" при переказі грошей.
+Requirements: JDK 21 or newer and Docker. Ports 5433, 9090 and 8080 must be free.
 
-### Етап 6. Розширене Фінансове Ядро (Escrow Pattern)
-20. **Безпечна угода (Escrow):** Впроваджено розділення балансу на доступний (`balance`) та заморожений (`holdBalance`). Гроші холдуються при створенні замовлення і переказуються лише після успішного завершення.
-21. **Зовнішні транзакції:** Реалізовано логіку депозитів (Top-Up) із підтримкою nullable-полів для `sender_id` та `order_id`.
+**1. Start the database and S3Mock**
 
-### Етап 7. Подієво-орієнтована архітектура (Event-Driven Architecture)
-22. **Декаплінг сервісів:** Застосовано патерн Observer через Spring `ApplicationEventPublisher`. Створення гаманця відв'язано від реєстрації юзера через `@EventListener`.
+```bash
+docker compose up -d
+```
 
-### Етап 8. Аудит (Data Traceability)
-23. **JPA Auditing:** Створено `BaseAuditingEntity` для автоматичного відстеження дат створення/оновлення та ідентифікації авторів змін (`created_by`, `updated_by`).
-24. **Ізольований лог операцій:** Створено `AuditService` та таблицю `audit_log` для фіксації критичних дій. Застосовано `@Transactional(propagation = Propagation.REQUIRES_NEW)`, що гарантує збереження логу аудиту в БД незалежно від відкочування (Rollback) основної бізнес-транзакції.
+**2. Set `JWT_SECRET`**
 
-## 🗄 Структура Бази Даних (ER Diagram)
+This is the key that signs the tokens: at least 32 random bytes, Base64 encoded. There is no default value, and the application does not start without it. Do not commit the key.
+
+Windows (PowerShell):
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$env:JWT_SECRET = [Convert]::ToBase64String($bytes)
+```
+
+Linux or macOS:
+
+```bash
+export JWT_SECRET="$(openssl rand -base64 32)"
+```
+
+In IntelliJ IDEA, add `JWT_SECRET` under *Run > Edit Configurations > Environment variables*.
+
+**3. Start the application** in the same terminal
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+On Linux or macOS: `sh mvnw spring-boot:run`
+
+**4. Open Swagger UI** at http://localhost:8080/swagger-ui.html
+
+Register, log in, and paste the `accessToken` into the *Authorize* window.
+
+## Limitations
+
+Not implemented:
+
+- An executor cannot submit the result. Uploaded files are not linked to orders.
+- Roles do not control access: every user is registered as `CUSTOMER`, and any user can also act as an executor.
+- There is no list of the orders a user has taken.
+- There are no real payments and no withdrawals.
+- Nothing writes to the action log (`audit_log`).
+- There are no tests of the business logic, and the locking has not been tested with concurrent requests.
+
+Known issues:
+
+- `GET /api/v1/orders/my` returns 400 unless both `status` and `minPrice` are given.
+- Some errors, such as insufficient funds or a wrong order status, return 401 instead of the proper status code.
+- Money amounts are not limited to two decimal places on input.
+- Uploaded files are limited to 1 MB (the Spring default).
+
+## Database schema
+
 ```mermaid
 erDiagram
     USER ||--o| WALLET : "has (1:1)"
@@ -60,6 +85,7 @@ erDiagram
     USER ||--o{ ORDER : "executes (1:M)"
     USER ||--o{ TRANSACTION : "sends (1:M)"
     USER ||--o{ TRANSACTION : "receives (1:M)"
+    USER ||--o{ REFRESH_TOKEN : "has (1:M)"
     ORDER ||--o{ TRANSACTION : "has (1:M)"
 
     USER {
@@ -96,14 +122,16 @@ erDiagram
         TIMESTAMP created_at
         TIMESTAMP updated_at
         TIMESTAMP finished_at
+        INTEGER version
+        VARCHAR result_file_url
         VARCHAR created_by
         VARCHAR updated_by
     }
     TRANSACTION {
         UUID id PK
-        UUID order_id FK, Nullable
-        UUID sender_id FK, Nullable
-        UUID receiver_id FK, Nullable
+        UUID order_id FK "nullable"
+        UUID sender_id FK "nullable"
+        UUID receiver_id FK "nullable"
         DECIMAL amount
         VARCHAR status
         VARCHAR payment_method
@@ -116,7 +144,7 @@ erDiagram
     REFRESH_TOKEN {
         UUID id PK
         VARCHAR token
-        TIMESTAMP expires_at
+        TIMESTAMP expired_at
         UUID user_id FK
     }
     AUDIT_LOG {
@@ -126,3 +154,4 @@ erDiagram
         VARCHAR user_email
         TIMESTAMP created_at
     }
+```
